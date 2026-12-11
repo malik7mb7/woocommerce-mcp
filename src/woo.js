@@ -14,12 +14,41 @@ export class WooError extends Error {
   }
 }
 
-function hint(status) {
-  if (status === 401) return " Check WOO_CONSUMER_KEY and WOO_CONSUMER_SECRET, and that the key's permission allows this action (Read for reading, Read/Write for writes).";
+function hint(status, plainHttp) {
+  // WooCommerce accepts Basic auth (a key and secret) only over HTTPS. Over http it expects OAuth 1.0a.
+  if (status === 401) {
+    const keys = " Check WOO_CONSUMER_KEY and WOO_CONSUMER_SECRET, and that the key's permission allows this action (Read for reading, Read/Write for writes).";
+    return plainHttp ? `${keys} Note: WooCommerce accepts API keys only over HTTPS, so a real store needs an https:// address, also on localhost. Plain http:// works with the demo store only.` : keys;
+  }
   if (status === 403) return " The key's user is not allowed to do this, or a security plugin blocked the request.";
   if (status === 404) return "";
   if (status >= 500) return " The store had an internal error.";
   return "";
+}
+
+/** Read the body as text, but stop as soon as it is larger than MAX_BODY_BYTES. */
+async function readLimited(response) {
+  const tooLarge = () => new WooError("The store's answer was too large.", { status: response.status });
+  const announced = Number(response.headers.get("content-length"));
+  if (Number.isFinite(announced) && announced > MAX_BODY_BYTES) {
+    await response.body?.cancel().catch(() => {});
+    throw tooLarge();
+  }
+  if (!response.body) return "";
+  const chunks = [];
+  let size = 0;
+  const reader = response.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 export function createClient({ apiBase, key, secret, timeoutMs = 15000, fetchImpl = globalThis.fetch }) {
@@ -57,8 +86,7 @@ export function createClient({ apiBase, key, secret, timeoutMs = 15000, fetchImp
       throw new WooError(safe(`The store answered with a redirect${location ? ` to ${location}` : ""}. Set WOO_URL to the final address of the store.`), { status: response.status });
     }
 
-    const text = await response.text();
-    if (Buffer.byteLength(text) > MAX_BODY_BYTES) throw new WooError("The store's answer was too large.", { status: response.status });
+    const text = await readLimited(response);
     let data;
     try {
       data = text ? JSON.parse(text) : null;
@@ -69,7 +97,7 @@ export function createClient({ apiBase, key, secret, timeoutMs = 15000, fetchImp
     if (!response.ok) {
       const code = clean(data?.code ?? "", 80);
       const message = clean(data?.message ?? `HTTP ${response.status}`, 300);
-      throw new WooError(safe(`WooCommerce error ${response.status}${code ? ` (${code})` : ""}: ${message}.${hint(response.status)}`), { status: response.status, code });
+      throw new WooError(safe(`WooCommerce error ${response.status}${code ? ` (${code})` : ""}: ${message}.${hint(response.status, url.protocol === "http:")}`), { status: response.status, code });
     }
 
     const total = Number(response.headers.get("x-wp-total"));

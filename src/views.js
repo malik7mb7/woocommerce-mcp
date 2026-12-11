@@ -133,7 +133,7 @@ export function productView(product) {
 }
 
 export function variationView(variation) {
-  return {
+  const view = {
     id: id(variation.id),
     sku: str(variation.sku ?? "", 80),
     attributes: (variation.attributes ?? []).slice(0, 20).map((a) => ({ name: str(a.name, 80), option: str(a.option, 80) })),
@@ -145,4 +145,7 @@ export function variationView(variation) {
     manage_stock: variation.manage_stock === true,
     stock_quantity: Number.isInteger(variation.stock_quantity) ? variation.stock_quantity : null,
   };
+  // WooCommerce sends manage_stock: "parent" when the variation uses the stock of its product.
+  if (variation.manage_stock === "parent") view.stock_managed_on_parent = true;
+  return view;
 }

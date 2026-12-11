@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkUrl, ConfigError, describe, loadConfig, parseArgs, parseWriteGroups } from "../src/config.js";
-import { clean, decodeEntities, scrub, storeText } from "../src/text.js";
+import { clean, decodeEntities, plainTextProblem, scrub, storeText } from "../src/text.js";
 import { fromUnits, toUnits } from "../src/money.js";
 import { validate } from "../src/schema.js";
+import { createClient } from "../src/woo.js";
 import { canonical, createConfirmer } from "../src/confirm.js";
 
 const env = { WOO_URL: "https://shop.example.com", WOO_CONSUMER_KEY: "ck_unit_key_value", WOO_CONSUMER_SECRET: "cs_unit_secret_value" };
@@ -72,15 +73,15 @@ test("parseArgs refuses secrets on the command line and unknown options", () => 
 });
 
 test("clean removes hidden characters and caps length", () => {
-  assert.equal(clean("Clay​ Mug‮⁦"), "Clay Mug");
+  assert.equal(clean("Clay\u200B Mug\u202E\u2066"), "Clay Mug");
   assert.equal(clean("a\r\nb\tc"), "a b c");
-  assert.equal(clean("tag󠁁󠁂s"), "tags");
+  assert.equal(clean("tag\u{E0041}\u{E0042}s"), "tags");
   assert.equal(clean("شاي أخضر"), "شاي أخضر");
   assert.equal(clean("x".repeat(400)).length, 300);
   assert.ok(clean("x".repeat(400)).endsWith("…"));
   assert.equal(clean(null), "");
   assert.equal(decodeEntities("Tea &amp; Mint &#039;s &#x41; &bogus;"), "Tea & Mint 's A &bogus;");
-  assert.equal(storeText("A &amp;​ B"), "A & B");
+  assert.equal(storeText("A &amp;\u200B B"), "A & B");
 });
 
 test("scrub removes keys, secrets and auth headers", () => {
@@ -145,4 +146,37 @@ test("confirmation state is signed, bound, single-use and expires", () => {
   t += 101;
   assert.match(c.redeem(late, { tool: "x", args: {} }).reason, /expired/);
   assert.equal(canonical({ b: 1, a: [2, { d: 1, c: 2 }] }), '{"a":[2,{"c":2,"d":1}],"b":1}');
+});
+
+test("variation selectors, fillers and other invisible variants are removed and refused", () => {
+  assert.equal(clean("Tea\u{E0100}\u{E0101}\uFE0F\u034F\u3164\u115F"), "Tea");
+  assert.equal(clean("a\u1160b\uFFA0c\uFE00d\u180Be\u17B4f\u2800g\u{1D173}h\u{1BCA0}i"), "abcdefghi");
+  assert.notEqual(plainTextProblem("ok\u{E0100}\u{E0155}"), "");
+  for (const hidden of ["\u034F", "\u115F", "\u1160", "\u3164", "\uFFA0", "\uFE00", "\uFE0E", "\uFE0F", "\u{E0100}", "\u{E01EF}", "\u2800"]) {
+    assert.match(plainTextProblem(`a${hidden}b`), /invisible/, `U+${hidden.codePointAt(0).toString(16)}`);
+  }
+  // U+FE0F after an emoji only asks for the colour form of the emoji, so it stays.
+  assert.equal(clean("Gift \u2764\uFE0F box"), "Gift \u2764\uFE0F box");
+  assert.equal(plainTextProblem("Thank you \u2764\uFE0F"), "");
+  assert.equal(clean("\u0661\u0662 \u0634\u0627\u064A"), "\u0661\u0662 \u0634\u0627\u064A");
+});
+
+test("a 401 from a plain http store says that real stores need HTTPS", async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({ code: "woocommerce_rest_cannot_view", message: "Sorry" }), { status: 401 });
+  const local = createClient({ apiBase: "http://localhost:8080/wp-json/wc/v3", key: "ck_x", secret: "cs_x", fetchImpl });
+  await assert.rejects(local.get("/orders"), (error) => /Check WOO_CONSUMER_KEY/.test(error.message) && /only over HTTPS/.test(error.message));
+  const secure = createClient({ apiBase: "https://shop.example.com/wp-json/wc/v3", key: "ck_x", secret: "cs_x", fetchImpl });
+  await assert.rejects(secure.get("/orders"), (error) => /Check WOO_CONSUMER_KEY/.test(error.message) && !/HTTPS/.test(error.message));
+});
+
+test("a large answer is refused before it is read in full", async () => {
+  let pulled = 0;
+  const chunk = new Uint8Array(1024 * 1024).fill(0x20);
+  const endless = () => new ReadableStream({ pull(c) { pulled++; c.enqueue(chunk); } });
+  const client = (headers) => createClient({ apiBase: "https://shop.example.com/wp-json/wc/v3", key: "ck_x", secret: "cs_x", fetchImpl: async () => new Response(endless(), { status: 200, headers }) });
+  await assert.rejects(client({ "content-length": String(50 * 1024 * 1024) }).get("/orders"), /too large/);
+  assert.ok(pulled <= 1, `read ${pulled} chunks although the length was announced`);
+  pulled = 0;
+  await assert.rejects(client({}).get("/orders"), /too large/);
+  assert.ok(pulled < 10, `read ${pulled} chunks of an endless answer`);
 });

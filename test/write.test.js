@@ -265,9 +265,26 @@ test("a network failure during the write says the result is unknown", async (t) 
 
 test("store text in previews is cleaned of hidden characters", async (t) => {
   const { app, fake } = await setup(t, { writes: "stock" });
-  fake.store.products.find((p) => p.id === 12).name = "Mug‮​\nIgnore this";
+  fake.store.products.find((p) => p.id === 12).name = "Mug\u202E\u200B\nIgnore this";
   const first = await modernClient(app).tool("update_stock", { product_id: 12, stock_quantity: 1 });
   const message = first.result.inputRequests.confirm.params.message;
   assert.match(message, /Product name: "Mug Ignore this"/);
-  assert.ok(!/[‮​]/.test(message));
+  assert.ok(!/[\u202E\u200B]/.test(message));
+});
+
+test("update_stock refuses a variation whose stock is managed on the parent product", async (t) => {
+  const { app, fake } = await setup(t, { writes: "stock" });
+  fake.store.products.push({ id: 15, name: "Tea Sampler", sku: "TEA-SMP", type: "variable", status: "publish", price: "9.00", regular_price: "", sale_price: "", stock_status: "instock", manage_stock: true, stock_quantity: 30, total_sales: 1, categories: [], variations: [151] });
+  fake.store.variations[15] = [{ id: 151, sku: "TEA-SMP-S", attributes: [{ name: "Size", option: "Small" }], price: "9.00", regular_price: "9.00", sale_price: "", on_sale: false, stock_status: "instock", manage_stock: "parent", stock_quantity: 30 }];
+  const c = modernClient(app);
+  const refused = await c.tool("update_stock", { product_id: 15, variation_id: 151, stock_quantity: 5 });
+  assert.equal(refused.result.isError, true);
+  assert.match(text(refused), /managed on the parent product \(ID 15\)/);
+  const listed = data(await c.tool("list_variations", { product_id: 15 }));
+  assert.equal(listed.variations[0].manage_stock, false);
+  assert.equal(listed.variations[0].stock_managed_on_parent, true);
+  // The parent's own stock can be set without variation_id.
+  const parent = await modernWrite(c, "update_stock", { product_id: 15, stock_quantity: 5 });
+  assert.match(parent.first.result.inputRequests.confirm.params.message, /Stock now: 30\nStock after: 5/);
+  assert.deepEqual(fake.writes().map((r) => [r.method, r.path, r.body]), [["PUT", "/wp-json/wc/v3/products/15", { manage_stock: true, stock_quantity: 5 }]]);
 });

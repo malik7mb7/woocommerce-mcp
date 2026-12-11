@@ -116,7 +116,7 @@ export function writeTools({ writes, confirmMode }) {
       name: "update_stock",
       title: "Set stock quantity",
       group: "stock",
-      description: "Set the stock quantity of a simple product, or of one variation of a variable product (variation_id is then required). Turns on stock management for it. Needs the user's confirmation.",
+      description: "Set the stock quantity of a simple product, or of one variation of a variable product (variation_id is then required, unless the stock is managed on the product itself). Turns on stock management for it. Needs the user's confirmation.",
       inputSchema: objectSchema({
         product_id: idSchema("Product ID"),
         variation_id: idSchema("Variation ID, required for a variable product"),
@@ -126,7 +126,10 @@ export function writeTools({ writes, confirmMode }) {
       permission: { key: "read_write", calls: ["GET /wc/v3/products/{id}", "GET /wc/v3/products/{id}/variations/{vid}", "PUT /wc/v3/products/{id}", "PUT /wc/v3/products/{id}/variations/{vid}"] },
       async plan(args, { woo }) {
         const target = await loadItem(woo, args.product_id, args.variation_id);
-        if (!args.variation_id && target.product.type === "variable") throw new Error(`Product ${args.product_id} is a variable product. Its stock is set per variation: give variation_id (see list_variations).`);
+        if (!args.variation_id && target.product.type === "variable" && target.product.manage_stock !== true) throw new Error(`Product ${args.product_id} is a variable product. Its stock is set per variation: give variation_id (see list_variations).`);
+        // WooCommerce sends "parent" for a variation that uses the stock of its product.
+        // Writing to the variation would give it a stock count of its own, so refuse.
+        if (args.variation_id && target.item.manage_stock === "parent") throw new Error(`Stock for variation ${args.variation_id} is managed on the parent product (ID ${args.product_id}). Update the parent product's stock instead: call update_stock without variation_id.`);
         const managed = target.item.manage_stock === true;
         const quantity = Number.isInteger(target.item.stock_quantity) ? target.item.stock_quantity : null;
         if (managed && quantity === args.stock_quantity) throw new Error(`The stock is already ${args.stock_quantity}. Nothing to change.`);

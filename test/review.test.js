@@ -31,12 +31,12 @@ test("R1: while customer data is hidden, orders cannot be searched by customer d
 test("R2: note and reason text is sent exactly as previewed, and unsafe text is refused", async (t) => {
   const { app, fake } = await setup(t, { writes: "orders,refunds" });
   const c = modernClient(app);
-  for (const note of ["Hi&#10;there", "Your refund is &lt;b&gt;approved&lt;/b&gt;", "<b>bold</b>", "pay‮kcab", "line1\nline2", " padded"]) {
+  for (const note of ["Hi&#10;there", "Your refund is &lt;b&gt;approved&lt;/b&gt;", "<b>bold</b>", "pay\u202Ekcab", "line1\nline2", " padded"]) {
     const res = await c.tool("add_order_note", { id: 101, note, customer_note: true });
     assert.equal(res.result.isError, true, note);
     assert.match(text(res), /Nothing was changed: note must/);
   }
-  assert.match(text(await c.tool("create_refund", { order_id: 102, amount: "1.00", reason: "a​b" })), /reason must not contain invisible/);
+  assert.match(text(await c.tool("create_refund", { order_id: 102, amount: "1.00", reason: "a\u200Bb" })), /reason must not contain invisible/);
 
   const note = "Tea & Mint ships Monday: \"thank you\"";
   const first = await c.tool("add_order_note", { id: 101, note, customer_note: true });

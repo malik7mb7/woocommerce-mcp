@@ -1,5 +1,7 @@
 # woocommerce-mcp
 
+Independent project. Not affiliated with or endorsed by WooCommerce or Automattic.
+
 An MCP server for one WooCommerce store. It is read-only by default, it hides customer data, and every change needs a human approval.
 
 The server runs on your computer and talks to the store through the WooCommerce REST API. It needs no plugin on the store, only a REST API key. It is written for Node.js 22 or newer and has no dependencies. Your MCP client starts it and talks to it over stdio.
@@ -98,6 +100,7 @@ Create the key in **WooCommerce > Settings > Advanced > REST API**.
 - Create a **Read/Write** key only if you enable a write group.
 - Create the key for a dedicated WordPress user, not for your own admin account. You can then revoke it without affecting anyone else.
 - The store address must use HTTPS. Plain `http://` is accepted only for `localhost`, `127.0.0.1` and `::1`.
+- `http://` on localhost works with the demo store only. WooCommerce accepts API keys only over HTTPS, so a real local store needs HTTPS too; over plain http it answers 401.
 
 [permissions.json](permissions.json) lists every tool, the key permission it needs, and the exact REST calls it makes.
 
@@ -152,7 +155,7 @@ Write tools exist only when their group is enabled.
 | --- | --- | --- |
 | `update_order_status` | `orders` | Changes the status of one order. WooCommerce may email the customer. The preview warns when an order without a payment date is marked processing or completed. |
 | `add_order_note` | `orders` | Adds a private note to an order. With `customer_note: true`, WooCommerce emails the note to the customer. |
-| `update_stock` | `stock` | Sets the stock quantity of a simple product or one variation (`variation_id` is required for a variable product), and turns on stock management for it. |
+| `update_stock` | `stock` | Sets the stock quantity of a simple product or one variation (`variation_id` is required for a variable product, unless its stock is managed on the product), and turns on stock management for it. A variation whose stock is managed on its parent product is refused; update the parent instead. |
 | `update_price` | `prices` | Changes the regular price and/or sale price of a simple product or one variation. |
 | `create_refund` | `refunds` | Records a refund for part or all of an order. The amount must not exceed what is left to refund. |
 
@@ -236,7 +239,7 @@ While customer data is hidden, `list_orders` has no `search` argument. WooCommer
 
 The payment method title (for example "Cash on delivery") is always shown. It is text set by the store, not customer data.
 
-Some fields are never returned, with or without that setting: the customer IP address, the browser user agent, the payment transaction ID and meta data. Every view is built from an allow-list, so a field the store adds later is not passed through. Text from the store is cleaned of control and invisible characters and capped in length.
+Some fields are never returned, with or without that setting: the customer IP address, the browser user agent, the payment transaction ID and meta data. Every view is built from an allow-list, so a field the store adds later is not passed through. Text from the store is cleaned of control and invisible characters (including variation selectors and filler characters) and capped in length.
 
 ## Configuration
 
@@ -259,6 +262,8 @@ A flag overrides its environment variable. Other commands: `--check` tests the c
 - The server uses stdio only. There is no HTTP transport.
 - It cannot create or delete products or orders. It has no tools for customers or coupons.
 - It works with one store per server process.
+- An answer from the store larger than 5 MB is refused.
+- The tests pass in CI on Ubuntu, Windows and macOS with Node.js 22 and 24.
 - It has been tested only against the fake store in `test/`. It has not been run against a real WooCommerce store or a real MCP client yet.
 
 ## FAQ
