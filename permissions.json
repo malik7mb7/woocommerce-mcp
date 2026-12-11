@@ -1,0 +1,111 @@
+{
+  "tools": {
+    "list_orders": {
+      "group": null,
+      "key_permission": "read",
+      "calls": [
+        "GET /wc/v3/orders"
+      ]
+    },
+    "get_order": {
+      "group": null,
+      "key_permission": "read",
+      "calls": [
+        "GET /wc/v3/orders/{id}"
+      ]
+    },
+    "list_products": {
+      "group": null,
+      "key_permission": "read",
+      "calls": [
+        "GET /wc/v3/products"
+      ]
+    },
+    "get_product": {
+      "group": null,
+      "key_permission": "read",
+      "calls": [
+        "GET /wc/v3/products/{id}"
+      ]
+    },
+    "list_variations": {
+      "group": null,
+      "key_permission": "read",
+      "calls": [
+        "GET /wc/v3/products/{id}/variations"
+      ]
+    },
+    "low_stock": {
+      "group": null,
+      "key_permission": "read",
+      "calls": [
+        "GET /wc/v3/products"
+      ]
+    },
+    "sales_report": {
+      "group": null,
+      "key_permission": "read",
+      "calls": [
+        "GET /wc/v3/reports/sales"
+      ]
+    },
+    "top_sellers": {
+      "group": null,
+      "key_permission": "read",
+      "calls": [
+        "GET /wc/v3/reports/top_sellers"
+      ]
+    },
+    "order_counts": {
+      "group": null,
+      "key_permission": "read",
+      "calls": [
+        "GET /wc/v3/reports/orders/totals"
+      ]
+    },
+    "update_order_status": {
+      "group": "orders",
+      "key_permission": "read_write",
+      "calls": [
+        "GET /wc/v3/orders/{id}",
+        "PUT /wc/v3/orders/{id}"
+      ]
+    },
+    "add_order_note": {
+      "group": "orders",
+      "key_permission": "read_write",
+      "calls": [
+        "GET /wc/v3/orders/{id}",
+        "POST /wc/v3/orders/{id}/notes"
+      ]
+    },
+    "update_stock": {
+      "group": "stock",
+      "key_permission": "read_write",
+      "calls": [
+        "GET /wc/v3/products/{id}",
+        "GET /wc/v3/products/{id}/variations/{vid}",
+        "PUT /wc/v3/products/{id}",
+        "PUT /wc/v3/products/{id}/variations/{vid}"
+      ]
+    },
+    "update_price": {
+      "group": "prices",
+      "key_permission": "read_write",
+      "calls": [
+        "GET /wc/v3/products/{id}",
+        "GET /wc/v3/products/{id}/variations/{vid}",
+        "PUT /wc/v3/products/{id}",
+        "PUT /wc/v3/products/{id}/variations/{vid}"
+      ]
+    },
+    "create_refund": {
+      "group": "refunds",
+      "key_permission": "read_write",
+      "calls": [
+        "GET /wc/v3/orders/{id}",
+        "POST /wc/v3/orders/{id}/refunds"
+      ]
+    }
+  }
+}

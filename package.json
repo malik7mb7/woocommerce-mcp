@@ -1,0 +1,40 @@
+{
+  "name": "woocommerce-mcp",
+  "version": "0.1.0",
+  "description": "Safe MCP server for WooCommerce stores: read-only by default, customer data hidden unless enabled, and every write needs an opt-in flag plus confirmation.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "woocommerce",
+    "wordpress",
+    "ecommerce",
+    "mcp-server",
+    "read-only",
+    "privacy"
+  ],
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "malik7mb7",
+  "homepage": "https://github.com/malik7mb7/woocommerce-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/malik7mb7/woocommerce-mcp.git"
+  },
+  "bin": {
+    "woocommerce-mcp": "src/cli.js"
+  },
+  "files": [
+    "src",
+    "permissions.json"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\" \"scripts/*.test.mjs\"",
+    "readme:check": "node scripts/readme-check.mjs README.md",
+    "check": "node src/cli.js --check",
+    "demo-store": "node scripts/demo-store.mjs"
+  }
+}
